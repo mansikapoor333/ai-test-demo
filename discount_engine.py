@@ -95,5 +95,12 @@ class DiscountEngine:
                 return round(price * 0.93, 2)
             return round(price, 2)
 
+    def referral_discount(self, price: float, referral_code: str) -> float:
+            """Apply discount based on referral code."""
+            codes = {"SAVE10": 0.10, "SAVE20": 0.20, "VIP30": 0.30}
+            if referral_code in codes:
+                return round(price * (1 - codes[referral_code]), 2)
+            return round(price, 2)
+
 
 
