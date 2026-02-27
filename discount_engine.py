@@ -87,6 +87,7 @@ class DiscountEngine:
         else:
             return round(price, 2)           # No discount
 
+    
     def loyalty_bonus(self, price: float, years: int) -> float:
             """Apply bonus discount based on customer loyalty years."""
             if years >= 5:
