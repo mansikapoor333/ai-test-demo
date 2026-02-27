@@ -100,7 +100,7 @@ class DiscountEngine:
             codes = {"SAVE10": 0.10, "SAVE20": 0.20, "VIP30": 0.30}
             if referral_code in codes:
                 return round(price * (1 - codes[referral_code]), 2)
-            return round(price, 2)
+            return round(price, 1)
 
 
 
