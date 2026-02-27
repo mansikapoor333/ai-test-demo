@@ -1,0 +1,98 @@
+# .github/workflows/ai-test-generator.yml
+# ─────────────────────────────────────────────────────────────────
+# AI Test Case Generator — powered by n8n + Groq (Llama 3.3 70B)
+# 
+# How it works:
+#   1. Developer opens a Pull Request
+#   2. This workflow fires automatically
+#   3. It calls your n8n webhook with PR metadata
+#   4. n8n fetches the code diff, sends to Groq, commits tests back
+#
+# Setup:
+#   1. Add N8N_WEBHOOK_URL to your repo secrets
+#      (GitHub repo → Settings → Secrets → Actions → New secret)
+#   2. Replace the webhook URL placeholder below
+# ─────────────────────────────────────────────────────────────────
+
+name: 🤖 AI Test Case Generator
+
+on:
+  pull_request:
+    types: [opened, reopened]
+    # Optional: only trigger for specific file types
+    paths:
+      - '**.py'
+      - '**.js'
+      - '**.ts'
+      - '**.java'
+      - '**.cs'
+      - '**.go'
+
+jobs:
+  generate-tests:
+    name: Generate AI Test Cases
+    runs-on: ubuntu-latest
+    
+    # Skip if the PR is from the AI agent itself (prevents infinite loop)
+    if: |
+      !contains(github.event.pull_request.title, 'AI-generated tests') &&
+      !contains(github.event.pull_request.head.ref, 'ai-test-')
+
+    steps:
+      - name: 📋 Notify n8n Agent
+        id: trigger_n8n
+        run: |
+          echo "🤖 Triggering AI Test Generation Agent..."
+          echo "PR: #${{ github.event.pull_request.number }}"
+          echo "Branch: ${{ github.event.pull_request.head.ref }}"
+          echo "Files changed: ${{ github.event.pull_request.changed_files }}"
+
+          RESPONSE=$(curl -s -w "\n%{http_code}" \
+            -X POST \
+            -H "Content-Type: application/json" \
+            -d '{
+              "action": "opened",
+              "pull_request": {
+                "number": ${{ github.event.pull_request.number }},
+                "title": "${{ github.event.pull_request.title }}",
+                "head": {
+                  "ref": "${{ github.event.pull_request.head.ref }}",
+                  "sha": "${{ github.event.pull_request.head.sha }}"
+                }
+              },
+              "repository": {
+                "full_name": "${{ github.repository }}"
+              }
+            }' \
+            "${{ secrets.N8N_WEBHOOK_URL }}")
+
+          HTTP_CODE=$(echo "$RESPONSE" | tail -1)
+          BODY=$(echo "$RESPONSE" | head -1)
+
+          echo "Response Code: $HTTP_CODE"
+          echo "Response Body: $BODY"
+
+          if [ "$HTTP_CODE" -eq 200 ] || [ "$HTTP_CODE" -eq 201 ]; then
+            echo "✅ AI Agent triggered successfully!"
+            echo "status=success" >> $GITHUB_OUTPUT
+          else
+            echo "⚠️ AI Agent returned status $HTTP_CODE — check n8n logs"
+            echo "status=warning" >> $GITHUB_OUTPUT
+          fi
+
+      - name: 💬 Add Status Comment
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const status = '${{ steps.trigger_n8n.outputs.status }}';
+            const emoji = status === 'success' ? '🚀' : '⚠️';
+            const msg = status === 'success'
+              ? 'AI Test Agent triggered! Generating test cases... check back in ~30 seconds.'
+              : 'AI Test Agent trigger returned a warning — check Actions logs.';
+
+            github.rest.issues.createComment({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              issue_number: context.issue.number,
+              body: `${emoji} **AI Test Generator** | ${msg}`
+            });
